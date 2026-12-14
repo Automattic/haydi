@@ -143,7 +143,7 @@ $tracks_enabled     = (bool) get_option( 'haydi_enable_tracks', false );
 			sprintf(
 				/* translators: %s: link to WordPress Studio */
 				__( 'For fast prototyping only — review AI output carefully. Consider <a href="%s" target="_blank" class="wpc-track-studio">WordPress Studio</a> for a more reliable solution.', 'haydi' ),
-				'https://developer.wordpress.com/studio/'
+				'https://wordpress.studio/'
 			)
 		);
 
