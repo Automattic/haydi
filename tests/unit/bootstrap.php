@@ -65,8 +65,11 @@ if ( ! class_exists( 'WP_REST_Request' ) ) {
         private array $json_params = array();
         private array $headers     = array();
         private array $query       = array();
+        private string $route      = '';
 
         public function get_json_params(): mixed           { return $this->json_params; }
+        public function get_route(): string                { return $this->route; }
+        public function set_route( string $route ): void   { $this->route = $route; }
         public function get_header( string $name ): ?string { return $this->headers[ strtolower( $name ) ] ?? null; }
         public function get_param( string $name ): mixed  { return $this->query[ $name ] ?? null; }
 
@@ -86,8 +89,18 @@ if ( ! class_exists( 'WP_REST_Response' ) ) {
             $this->status = $status;
         }
 
+        private array $headers = array();
+
         public function get_data(): mixed { return $this->data; }
         public function get_status(): int { return $this->status; }
+        public function get_headers(): array { return $this->headers; }
+        public function header( string $key, string $value, bool $replace = true ): void {
+            if ( $replace || ! isset( $this->headers[ $key ] ) ) {
+                $this->headers[ $key ] = $value;
+            } else {
+                $this->headers[ $key ] .= ', ' . $value;
+            }
+        }
     }
 }
 

@@ -1207,6 +1207,15 @@ class Haydi_Filesystem_Guard {
 
 			// The path must be the root itself or start with root + separator.
 			if ( $real === $root || str_starts_with( $real . DIRECTORY_SEPARATOR, $root_prefix ) ) {
+				// Reject anything at or inside a hidden directory below the root
+				// (.git/, .ssh/, .well-known/, …), not just a hidden final name.
+				// The root's own ancestors are the site owner's choice and are
+				// not checked.
+				$relative = $real === $root ? '' : substr( $real, strlen( $root_prefix ) );
+				if ( $this->has_hidden_segment( $relative ) ) {
+					return new WP_Error( 'hidden_file', 'Hidden files and directories are not allowed.' );
+				}
+
 				// Extension check for files.
 				if ( is_file( $real ) ) {
 					$ext = strtolower( pathinfo( $real, PATHINFO_EXTENSION ) );
@@ -1247,6 +1256,16 @@ class Haydi_Filesystem_Guard {
 			return new WP_Error( 'hidden_file', 'Hidden/dot-files are not allowed.' );
 		}
 
+		// The not-yet-existing tail of the path is rebuilt verbatim below, and
+		// PHP's file functions resolve "." and ".." lexically even through
+		// directories that do not exist. "root/missing/../../x.php" would pass
+		// the ancestor check yet write outside every allowed root.
+		foreach ( preg_split( '#[/\\\\]+#', $path ) as $segment ) {
+			if ( '.' === $segment || '..' === $segment ) {
+				return new WP_Error( 'path_traversal', 'Paths must not contain "." or ".." segments.' );
+			}
+		}
+
 		// Walk up until we find an existing directory (or exhaust the path).
 		$dir    = dirname( $path );
 		$suffix = '';                    // Path segments that don't exist yet.
@@ -1266,7 +1285,25 @@ class Haydi_Filesystem_Guard {
 			return $real_ancestor;
 		}
 
+		// New directories are subject to the same hidden-directory rule as
+		// existing ones.
+		if ( $this->has_hidden_segment( $suffix ) ) {
+			return new WP_Error( 'hidden_file', 'Hidden files and directories are not allowed.' );
+		}
+
 		// Reconstruct the full intended path (not yet on disk).
 		return $real_ancestor . $suffix . DIRECTORY_SEPARATOR . $filename;
+	}
+
+	/**
+	 * Whether any segment of a relative path is hidden (starts with a dot).
+	 */
+	private function has_hidden_segment( string $relative ): bool {
+		foreach ( preg_split( '#[/\\\\]+#', $relative, -1, PREG_SPLIT_NO_EMPTY ) as $segment ) {
+			if ( str_starts_with( $segment, '.' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

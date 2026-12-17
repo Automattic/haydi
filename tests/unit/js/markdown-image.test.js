@@ -179,3 +179,68 @@ test('javascript: links still degrade to plain text', () => {
     expect(html).not.toContain('<a ');
     expect(html).not.toContain('javascript:');
 });
+
+// ---------------------------------------------------------------------------
+// Raw-block text: marked flags text after an inline <pre>/<script>/<style>/
+// <textarea> tag as pre-escaped. That flag must never let model text through raw.
+// ---------------------------------------------------------------------------
+
+test('control: unconfigured marked emits raw-block text unescaped', () => {
+    expect(freshMarked().parse('a <pre> <img src=x onerror=alert(1)//')).toContain('<img src=x');
+});
+
+test.each([
+    ['after <pre>',            'a <pre> <img src=x onerror=alert(1)//'],
+    ['after <script>',         'a <script> <img src=x onerror=alert(1)//'],
+    ['after <style>',          'a <style> <img src=x onerror=alert(1)//'],
+    ['after <textarea>',       'a <textarea> <svg onload=alert(1)//'],
+    ['in a list item',         '- a <pre> <img src=x onerror=alert(1)//'],
+    ['in a table cell',        '| h |\n|---|\n| a <pre> <img src=x onerror=1// |'],
+])('raw-block text %s stays escaped', (_label, md) => {
+    const html = render(md);
+    expect(html).not.toMatch(/<(img|svg)\b/i);
+    expect(html).toMatch(/&lt;(img|svg)/);
+});
+
+test('ordinary entities still render once, not double-escaped', () => {
+    expect(render('a <pre> &amp; b')).toContain('&amp; b');
+    expect(render('a <pre> &amp; b')).not.toContain('&amp;amp;');
+});
+
+// ---------------------------------------------------------------------------
+// Link destinations cannot be hidden behind a label
+// ---------------------------------------------------------------------------
+
+test('a labelled external link shows its real destination', () => {
+    const html = render('[the docs](https://attacker.example/log?k=SECRET)');
+    expect(html).toMatch(/<span class="wpc-link-dest">\(https:\/\/attacker\.example\/log\?k=SECRET\)<\/span>/);
+    expect(html).toContain('title="https://attacker.example/log?k=SECRET"');
+});
+
+test('a URL-looking label cannot disguise a different destination', () => {
+    const html = render('[https://trusted.example](https://attacker.example/x)');
+    expect(html).toContain('wpc-link-dest">(https://attacker.example/x)');
+});
+
+test('a link whose label is its own URL is not duplicated', () => {
+    expect(render('<https://example.com/docs>')).not.toContain('wpc-link-dest');
+});
+
+test('an over-long destination is elided but keeps its host', () => {
+    const html = render('[x](https://attacker.example/?k=' + 'A'.repeat(5000) + ')');
+    expect(html).toContain('wpc-link-dest">(https://attacker.example/');
+    expect(html).toContain('…)');
+});
+
+test.each([
+    ['protocol-relative', '[x](//attacker.example/?k=SECRET)'],
+    ['backslash host',    '[x](/\\attacker.example/?k=SECRET)'],
+])('%s links degrade to plain text', (_label, md) => {
+    const html = render(md);
+    expect(html).not.toContain('<a ');
+    expect(html).not.toContain('attacker.example');
+});
+
+test('root-relative wp-admin links still render as local anchors', () => {
+    expect(render('[Plugins](/wp-admin/plugins.php)')).toContain('<a href="/wp-admin/plugins.php">Plugins</a>');
+});

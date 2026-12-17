@@ -42,6 +42,37 @@ class Haydi_Rest_Api {
 		$this->tool_catalog = $tool_catalog;
 
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
+		add_filter( 'rest_post_dispatch', array( $this, 'add_no_store_headers' ), 10, 3 );
+	}
+
+	/**
+	 * Mark every Haydi REST response as uncacheable.
+	 *
+	 * Token-authenticated requests run as user 0 with no auth cookie, so page
+	 * caches and CDNs that key on cookies treat them as anonymous and may store a
+	 * GET response (file contents, backups, plugin lists) and replay it to anyone
+	 * requesting the same URL. no-store/private forbid that; Vary covers caches
+	 * that ignore Cache-Control but honour Vary.
+	 *
+	 * @param WP_REST_Response|mixed $response Response about to be served.
+	 * @param mixed                  $server   REST server.
+	 * @param WP_REST_Request|mixed  $request  Request being served.
+	 * @return WP_REST_Response|mixed
+	 */
+	public function add_no_store_headers( $response, $server, $request ) {
+		if (
+			! $response instanceof WP_REST_Response
+			|| ! $request instanceof WP_REST_Request
+			|| ! str_starts_with( ltrim( (string) $request->get_route(), '/' ), self::NAMESPACE )
+		) {
+			return $response;
+		}
+
+		$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private' );
+		$response->header( 'Pragma', 'no-cache' );
+		$response->header( 'Expires', 'Wed, 11 Jan 1984 05:00:00 GMT' );
+		$response->header( 'Vary', 'Authorization', false );
+		return $response;
 	}
 
 	private function tool_catalog(): Haydi_Tool_Catalog {

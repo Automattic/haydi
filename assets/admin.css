@@ -594,6 +594,13 @@
     word-break: break-all;
 }
 
+/* Real destination shown beside an absolute link whose label is not its URL. */
+.wpc-link-dest {
+    color: #646970;
+    font-size: 12px;
+    word-break: break-all;
+}
+
 .wpc-message--assistant a {
     color: #2271b1;
     text-decoration: underline;

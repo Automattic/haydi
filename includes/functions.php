@@ -152,3 +152,18 @@ function haydi_is_authorized_api_request( WP_REST_Request $request ): bool {
 	}
 	return false;
 }
+
+/**
+ * Strictly interpret an edit Tool's replaceAll flag.
+ *
+ * The approval card decides what diff to show with the same rule (isReplaceAll
+ * in admin.js). FILTER_VALIDATE_BOOLEAN also accepts "yes", "on" and any casing
+ * of "true"; with it the card would preview a single-match edit (or an
+ * ambiguity error) while the server rewrote every occurrence. Both sides must
+ * accept exactly the same values.
+ *
+ * @param mixed $value Raw replaceAll / replace_all argument.
+ */
+function haydi_is_replace_all( mixed $value ): bool {
+	return true === $value || 1 === $value || '1' === $value || 'true' === $value;
+}

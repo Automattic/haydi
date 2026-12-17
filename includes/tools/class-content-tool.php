@@ -100,7 +100,7 @@ final class Haydi_Content_Tool {
 		$catalog->register(
 			array(
 				'name'           => 'list_options',
-				'description'    => 'List WordPress site options. Without a search term returns autoloaded options; with a search term filters option_name by substring. Capped at 100 rows.',
+				'description'    => 'List WordPress site options. Without a search term returns autoloaded options; with a search term filters option_name by substring. Capped at 100 rows. Values of options whose names look like credentials (keys, tokens, passwords, salts) are redacted.',
 				'input_schema'   => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -177,6 +177,32 @@ final class Haydi_Content_Tool {
 		return $rows;
 	}
 
+	/**
+	 * Option-name fragments that usually hold credentials: API keys and tokens
+	 * for connectors and plugins, Jetpack's private options, auth keys and salts
+	 * stored in the database, SMTP and license credentials.
+	 */
+	const SENSITIVE_OPTION_PATTERN = '/(api[_-]?key|apikey|secret|token(?!s)|passw(or)?d|_pass$|^pass_|credential|private|salt|nonce|auth[_-]?key|_key$|^key_|license|session|recovery_keys|oauth|bearer|webhook)/i';
+
+	/**
+	 * Whether an option's value must be withheld from the automatic list_options
+	 * Tool. That Tool runs without human approval, so model input (including
+	 * prompt-injected web or file content) could otherwise pull secrets into
+	 * the transcript and send them to the model provider.
+	 *
+	 * @param string $option_name Option name.
+	 */
+	public static function is_sensitive_option( string $option_name ): bool {
+		$sensitive = 1 === preg_match( self::SENSITIVE_OPTION_PATTERN, $option_name );
+		/**
+		 * Filter whether list_options redacts an option's value.
+		 *
+		 * @param bool   $sensitive   Whether the value is redacted.
+		 * @param string $option_name Option name.
+		 */
+		return (bool) apply_filters( 'haydi_redact_option_value', $sensitive, $option_name );
+	}
+
 	private function list_options( array $arguments ): array {
 		global $wpdb;
 		$search = (string) ( $arguments['search'] ?? '' );
@@ -196,6 +222,10 @@ final class Haydi_Content_Tool {
 		}
 
 		foreach ( $rows as &$row ) {
+			if ( self::is_sensitive_option( (string) $row['option_name'] ) ) {
+				$row['option_value'] = '[redacted: likely secret — read it with an approved run_query if needed]';
+				continue;
+			}
 			if ( strlen( $row['option_value'] ) > 500 ) {
 				$row['option_value'] = substr( $row['option_value'], 0, 500 ) . '...(truncated)';
 			}

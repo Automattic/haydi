@@ -122,7 +122,7 @@ function haydi_register_file_action_tools(
 			(string) ( $arguments['filePath'] ?? '' ),
 			(string) ( $arguments['oldString'] ?? '' ),
 			(string) ( $arguments['newString'] ?? '' ),
-			filter_var( $arguments['replaceAll'] ?? false, FILTER_VALIDATE_BOOLEAN ),
+			haydi_is_replace_all( $arguments['replaceAll'] ?? false ),
 			(string) ( $arguments['reason'] ?? '' ),
 			$guard,
 			$health,
@@ -404,7 +404,7 @@ function haydi_register_file_action_tools(
 						'permission_callback' => $perm,
 						'callback'            => static function ( WP_REST_Request $r ) use ( $wrap, $guard, $health, $logger ) {
 								$b = $r->get_json_params();
-								return $wrap( haydi_file_execute_edit( (string) ( $b['path'] ?? '' ), (string) ( $b['old_string'] ?? '' ), (string) ( $b['new_string'] ?? '' ), filter_var( $b['replace_all'] ?? false, FILTER_VALIDATE_BOOLEAN ), (string) ( $b['reason'] ?? '' ), $guard, $health, $logger ) ); },
+								return $wrap( haydi_file_execute_edit( (string) ( $b['path'] ?? '' ), (string) ( $b['old_string'] ?? '' ), (string) ( $b['new_string'] ?? '' ), haydi_is_replace_all( $b['replace_all'] ?? false ), (string) ( $b['reason'] ?? '' ), $guard, $health, $logger ) ); },
 					),
 					array(
 						'methods'             => 'DELETE',

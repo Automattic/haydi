@@ -272,7 +272,14 @@ class Haydi_File_Tool extends Haydi_Ajax_Tool_Base {
 
 		$result = $this->guard->read_file( $path );
 		if ( is_wp_error( $result ) ) {
-			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+			// The code lets the write approval preview tell a file that does not
+			// exist yet (a genuinely new file) from one it failed to read.
+			wp_send_json_error(
+				array(
+					'message' => $result->get_error_message(),
+					'code'    => $result->get_error_code(),
+				)
+			);
 		}
 
 		$this->logger->log( 'read_file', $path );

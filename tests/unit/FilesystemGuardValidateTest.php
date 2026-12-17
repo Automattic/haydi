@@ -163,4 +163,52 @@ class FilesystemGuardValidateTest extends TestCase {
 
         $this->assertInstanceOf( WP_Error::class, $result );
     }
+
+    // -----------------------------------------------------------------------
+    // Hidden directories and dot-dot traversal
+    // -----------------------------------------------------------------------
+
+    public function test_validate_path_rejects_file_inside_hidden_directory(): void {
+        mkdir( self::$root . '/.git', 0755, true );
+        file_put_contents( self::$root . '/.git/config.txt', 'secret' );
+
+        $result = $this->validatePath->invoke( $this->guard, self::$root . '/.git/config.txt' );
+
+        $this->assertInstanceOf( WP_Error::class, $result );
+        $this->assertEquals( 'hidden_file', $result->get_error_code() );
+    }
+
+    public function test_validate_path_rejects_hidden_directory_itself(): void {
+        mkdir( self::$root . '/.private', 0755, true );
+
+        $result = $this->validatePath->invoke( $this->guard, self::$root . '/.private' );
+
+        $this->assertInstanceOf( WP_Error::class, $result );
+        $this->assertEquals( 'hidden_file', $result->get_error_code() );
+    }
+
+    public function test_validate_new_path_rejects_new_file_in_hidden_directory(): void {
+        $result = $this->validateNewPath->invoke( $this->guard, self::$root . '/.newhidden/x.php' );
+
+        $this->assertInstanceOf( WP_Error::class, $result );
+        $this->assertEquals( 'hidden_file', $result->get_error_code() );
+    }
+
+    public function test_validate_new_path_rejects_dot_dot_through_missing_directory(): void {
+        // PHP resolves ".." lexically, so this would write one level above the root
+        // even though "missing" does not exist.
+        $result = $this->validateNewPath->invoke( $this->guard, self::$root . '/missing/../../escaped.php' );
+
+        $this->assertInstanceOf( WP_Error::class, $result );
+        $this->assertEquals( 'path_traversal', $result->get_error_code() );
+    }
+
+    public function test_validate_new_path_rejects_dot_dot_after_existing_directory(): void {
+        mkdir( self::$root . '/existing', 0755, true );
+
+        $result = $this->validateNewPath->invoke( $this->guard, self::$root . '/existing/../new.php' );
+
+        $this->assertInstanceOf( WP_Error::class, $result );
+        $this->assertEquals( 'path_traversal', $result->get_error_code() );
+    }
 }

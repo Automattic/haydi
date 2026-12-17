@@ -2179,8 +2179,10 @@
             confirmText:  function (p) { return 'Deactivate plugin "' + p.plugin + '"?\n\nThis may affect site functionality. Continue?'; },
             successUi:    function (p) { return 'Plugin "' + p.plugin + '" deactivated.'; },
         },
-        run_query:  { icon: 'dashicons-database', tone: 'warning' },
-        run_php:    { icon: 'dashicons-editor-code', tone: 'warning' },
+        // The SQL/PHP is the action itself, so it is shown verbatim and expanded:
+        // the reason is model-written and cannot be trusted to describe it.
+        run_query:  { icon: 'dashicons-database', tone: 'warning', payloadField: 'sql' },
+        run_php:    { icon: 'dashicons-editor-code', tone: 'warning', payloadField: 'code' },
         delete_file: {
             icon:         'dashicons-trash',
             tone:         'danger',
@@ -2284,6 +2286,9 @@
         $('#wpc-action-status').text('').removeClass('is-error');
         $target.text(target || '').toggleClass('wpc-hidden', !target);
         $details.toggleClass('wpc-hidden', presentation.hideDetails);
+        if (presentation.payloadField) {
+            $details.prop('open', true);
+        }
         $section
             .removeClass('wpc-hidden is-warning is-danger')
             .addClass(presentation.tone ? 'is-' + presentation.tone : '');
@@ -2294,9 +2299,21 @@
         if (p.tool_name === 'write_file' && p.path) {
             $payload.html('<span class="wpc-dl wpc-dl-ctx"> Loading…\n</span>');
             post('haydi_read_file', { path: p.path }, function (res) {
-                if (isCurrentApproval(p)) {
-                    $payload.html(renderUnifiedDiff(res.success ? res.data.content : '', p.content || ''));
+                if (!isCurrentApproval(p)) { return; }
+                if (res.success) {
+                    $payload.html(renderUnifiedDiff(res.data.content, p.content || ''));
+                    return;
                 }
+                // Only a path that does not exist yet is a new file. Any other
+                // read failure (too large, unreadable, disallowed) must not be
+                // presented as "new file" while approval overwrites real content.
+                if (res.data && res.data.code === 'invalid_path') {
+                    $payload.html(renderUnifiedDiff('', p.content || ''));
+                    return;
+                }
+                showWritePreviewError(res.data && res.data.message);
+            }).fail(function () {
+                if (isCurrentApproval(p)) { showWritePreviewError('Request failed.'); }
             });
         } else if (p.tool_name === 'edit' && p.filePath) {
             $payload.html('<span class="wpc-dl wpc-dl-ctx"> Loading…\n</span>');
@@ -2314,6 +2331,9 @@
                 }
                 $payload.html(renderUnifiedDiff(res.data.content, edit.content));
             });
+        } else if (presentation.payloadField) {
+            var raw = approvalArguments(p)[presentation.payloadField];
+            $payload.text(raw === undefined || raw === null || raw === '' ? '(empty)' : String(raw));
         } else {
             var dump = approvalArguments(p);
             delete dump.reason;
@@ -2324,6 +2344,13 @@
         if ($btn.length) {
             $btn[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
+    }
+
+    function showWritePreviewError(message) {
+        var text = 'Could not read the existing file, so the change cannot be previewed: '
+            + (message || 'Unknown error.');
+        $('#wpc-action-status').text(text).addClass('is-error');
+        $('#wpc-action-payload').html('<span class="wpc-dl wpc-dl-del"> ' + esc(text) + '\n</span>');
     }
 
     function fileBaseName(path) {
@@ -2756,20 +2783,55 @@
     // Render a markdown link: wpc-view: becomes an inline file-viewer button,
     // http(s) and root-relative hrefs become anchors, anything else (javascript:,
     // data:, …) degrades to its plain-text label.
+    //
+    // An absolute link whose label is not its own URL also shows its real
+    // destination beside the label. Model output is attacker-influenced (fetch_url
+    // and file contents feed it), and a link that encodes what the model has read
+    // into its query string is a one-click exfiltration channel; a friendly label
+    // must not be able to hide where the click goes.
     function renderMarkdownLink(token) {
-        var href  = token.href || '';
-        var label = esc(token.text || href);
+        var href  = String(token.href || '');
+        var text  = String(token.text || '');
+        var label = esc(text || href);
         if (href.indexOf('wpc-view:') === 0) {
             var path = href.slice('wpc-view:'.length);
             return '<button type="button" class="wpc-view-toggle" data-path="' + esc(path) + '">' + label + '</button>';
         }
         if (href.indexOf('https://') === 0 || href.indexOf('http://') === 0) {
-            return '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+            var anchor = '<a href="' + esc(href) + '" title="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+            if (text !== '' && text !== href) {
+                anchor += ' <span class="wpc-link-dest">(' + esc(elideUrl(href, LINK_DEST_MAX)) + ')</span>';
+            }
+            return anchor;
         }
-        if (href.indexOf('/') === 0) {
+        // Root-relative only: "//host" and "/\host" are protocol-relative in
+        // browsers and would leave the site while looking like a local path.
+        if (href.charAt(0) === '/' && href.charAt(1) !== '/' && href.charAt(1) !== '\\') {
             return '<a href="' + esc(href) + '">' + label + '</a>';
         }
         return label;
+    }
+
+    // Longest link destination shown beside a link label before eliding.
+    var LINK_DEST_MAX = 120;
+
+    function elideUrl(href, max) {
+        href = String(href || '');
+        return href.length > max ? href.slice(0, max) + '…' : href;
+    }
+
+    // marked tracks raw-block state inline: after an inline <pre>, <script>,
+    // <style> or <textarea> tag it flags the following text tokens as already
+    // escaped, and its default text renderer then emits them verbatim. Here that
+    // tag is itself escaped by the html renderer below, so nothing is raw — but
+    // the flag would still let text such as "<img src=x onerror=…//" (not a
+    // complete tag, so never an html token) through unescaped. Clear the flag
+    // and fall back to marked's own escaping.
+    function renderMarkdownText(token) {
+        if (token && token.escaped) {
+            token.escaped = false;
+        }
+        return false;
     }
 
     // Longest blocked-image URL shown before eliding. The host — the part that
@@ -2795,23 +2857,21 @@
     // The alt text is deliberately dropped: it is attacker-controlled and would
     // let a crafted caption disguise the real destination. Only the URL shows.
     function renderMarkdownImage(token) {
-        var href = String(token.href || '');
-        if (href.length > BLOCKED_IMAGE_URL_MAX) {
-            href = href.slice(0, BLOCKED_IMAGE_URL_MAX) + '…';
-        }
+        var href = elideUrl(token.href, BLOCKED_IMAGE_URL_MAX);
         return '<span class="wpc-blocked-image">'
             + esc('[image not shown — ' + (href || 'no source') + ']')
             + '</span>';
     }
 
-    // Configure marked: escape raw HTML blocks, put links through the scheme
-    // allowlist, replace images with an inert placeholder, and apply existing
-    // CSS classes to code blocks and tables so they match the rest of the chat UI.
+    // Configure marked: escape raw HTML (and never trust its raw-block flag), put
+    // links through the scheme allowlist, and replace images with an inert
+    // placeholder.
     marked.use({
         renderer: {
             html: function (token) {
                 return esc(token.text || token.raw || '');
             },
+            text: renderMarkdownText,
             link: renderMarkdownLink,
             image: renderMarkdownImage
         }

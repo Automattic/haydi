@@ -206,4 +206,16 @@ class FilesystemGuardListRestoreBackupsTest extends TestCase {
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 	}
+
+	public function test_restore_specific_backup_rejects_destination_dot_dot_escape(): void {
+		$backup  = $this->createBackup( 'escape.php', '2026-05-01_10-00-00', 'aaa111bbb222ccc3', '<?php // planted' );
+		$escaped = dirname( self::$root ) . '/haydi-escaped-' . bin2hex( random_bytes( 4 ) ) . '.php';
+		$target  = self::$root . '/missing-dir/../../' . basename( $escaped );
+
+		$result = $this->guard->restore_specific_backup( $target, $backup );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'path_traversal', $result->get_error_code() );
+		$this->assertFileDoesNotExist( $escaped );
+	}
 }
