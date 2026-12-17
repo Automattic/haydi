@@ -3,7 +3,7 @@ Contributors: automattic, bor0, raicem
 Tags: ai, automation, assistant, site-management, mcp
 Requires at least: 7.0
 Tested up to: 7.0
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 Requires PHP: 8.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -143,6 +143,13 @@ If you opt in to usage analytics, anonymised event data (actions taken, errors e
 No WordPress-bundled libraries (jQuery, Backbone, lodash, etc.) are duplicated by this plugin.
 
 == Changelog ==
+= 1.2.3 =
+* Released 2026-12-17.
+* Security: assistant replies can no longer inject HTML into the admin chat through raw-block text, and Markdown images in model output are shown as inert placeholders instead of loading.
+* Security: labelled links in assistant replies now show their real destination, and protocol-relative links are no longer rendered as local links.
+* Security: Run PHP and Run Query approval cards now show the exact code or SQL, expanded. Write previews report read failures instead of presenting an existing file as new, and edit `replaceAll` is parsed with the same strict rule as the approval card.
+* Security: new file paths may not contain `.` or `..` segments, and files inside hidden directories are no longer accessible.
+* Security: the automatic options listing redacts values whose names look like credentials, Jetpack stats strings are quoted as data in the system prompt, and Haydi REST responses are marked uncacheable.
 = 1.2.2 =
 * Released 2026-08-20.
 * Security: Haydi now enforces WordPress's mapped `edit_plugins` capability as a non-bypassable access floor and rechecks a token issuer's live access on every request. This restricts Multisite access to Super Admins, respects disabled file editing, and invalidates legacy unbound tokens.

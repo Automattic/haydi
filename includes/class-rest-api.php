@@ -220,7 +220,7 @@ class Haydi_Rest_Api {
 			array(
 				'site_url'      => get_site_url(),
 				'site_name'     => get_bloginfo( 'name' ),
-				'haydi_version' => '1.2.2',
+				'haydi_version' => '1.2.3',
 				'allowed_roots' => array_values( $this->guard->get_allowed_roots() ),
 			)
 		);
@@ -415,7 +415,7 @@ class Haydi_Rest_Api {
 						),
 						'serverInfo'      => array(
 							'name'    => 'haydi',
-							'version' => '1.2.2',
+							'version' => '1.2.3',
 						),
 					)
 				);
